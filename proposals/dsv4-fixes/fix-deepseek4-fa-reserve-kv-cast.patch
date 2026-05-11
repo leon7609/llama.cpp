@@ -1,0 +1,33 @@
+From 22452315edc7ac5c56832534c55c6361053df6e8 Mon Sep 17 00:00:00 2001
+From: Codex <codex@local>
+Date: Sun, 10 May 2026 10:59:14 +0000
+Subject: [PATCH] deepseek4: cast padded KV path to f32
+
+---
+ src/models/deepseek4.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/models/deepseek4.cpp b/src/models/deepseek4.cpp
+index 8b08820ba..317c3abd0 100644
+--- a/src/models/deepseek4.cpp
++++ b/src/models/deepseek4.cpp
+@@ -1346,6 +1346,16 @@ llm_build_deepseek4::llm_build_deepseek4(const llama_model & model, const llm_gr
+             const int64_t kv_pad = n_kv_total_padded - n_kv_total;
+             if (kv_pad > 0) {
+                 ggml_tensor * old_k_all = k_all;
++                if (k_all->type != GGML_TYPE_F32) {
++                    k_all = ggml_cast(ctx0, k_all, GGML_TYPE_F32);
++                    if (v_all == old_k_all) {
++                        v_all = k_all;
++                    } else if (v_all->type != GGML_TYPE_F32) {
++                        v_all = ggml_cast(ctx0, v_all, GGML_TYPE_F32);
++                    }
++                    old_k_all = k_all;
++                }
++
+                 k_all = ggml_pad(ctx0, k_all, 0, 0, (int) kv_pad, 0);
+                 if (v_all == old_k_all) {
+                     v_all = k_all;
+-- 
+2.52.0
+
