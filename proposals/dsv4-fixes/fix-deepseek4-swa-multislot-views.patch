@@ -1,0 +1,51 @@
+From 43b22614818537fab0a727fac1045af52101090c Mon Sep 17 00:00:00 2001
+From: Codex <codex@local>
+Date: Sun, 10 May 2026 11:11:57 +0000
+Subject: [PATCH] deepseek4: handle multi-slot swa cache views
+
+---
+ src/models/deepseek4.cpp | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/src/models/deepseek4.cpp b/src/models/deepseek4.cpp
+index 317c3abd0..e00453171 100644
+--- a/src/models/deepseek4.cpp
++++ b/src/models/deepseek4.cpp
+@@ -206,6 +206,16 @@ static ggml_tensor * dsv4_new_filled_3d(ggml_context * ctx, int64_t n0, int64_t
+     return ggml_fill(ctx, ggml_new_tensor_3d(ctx, GGML_TYPE_F32, n0, n1, n2), value);
+ }
+ 
++static ggml_tensor * dsv4_swa_cache_3d(ggml_context * ctx, ggml_tensor * cache, int64_t head_dim) {
++    if (cache->ne[3] > 1) {
++        return ggml_view_3d(ctx, cache,
++                head_dim, 1, cache->ne[2],
++                cache->nb[1], cache->nb[2], 0);
++    }
++
++    return ggml_reshape_3d(ctx, cache, head_dim, 1, cache->ne[2]);
++}
++
+ static dsv4_state_layout dsv4_make_state_layout(int64_t compress_ratio, int64_t head_dim) {
+     const int64_t coff = compress_ratio == 4 ? 2 : 1;
+     const int64_t width = coff * head_dim;
+@@ -1041,7 +1051,7 @@ llm_build_deepseek4::llm_build_deepseek4(const llama_model & model, const llm_gr
+ 
+         if (compress_ratio == 0) {
+             ggml_tensor * k_cache = mctx_swa->get_k(ctx0, il);
+-            k_cache = ggml_reshape_3d(ctx0, k_cache, n_embd_head_k, 1, k_cache->ne[2]);
++            k_cache = dsv4_swa_cache_3d(ctx0, k_cache, n_embd_head_k);
+             cur = build_attn_mha(q, k_cache, k_cache, nullptr, inp_attn->get_kq_mask_swa(),
+                     layer.attn_sinks, nullptr, kq_scale, il);
+             cb(cur, "kqv_out", il);
+@@ -1224,7 +1234,7 @@ llm_build_deepseek4::llm_build_deepseek4(const llama_model & model, const llm_gr
+                 }
+ 
+                 ggml_tensor * k_raw = mctx_swa->get_k(ctx0, il);
+-                k_raw = ggml_reshape_3d(ctx0, k_raw, n_embd_head_k, 1, k_raw->ne[2]);
++                k_raw = dsv4_swa_cache_3d(ctx0, k_raw, n_embd_head_k);
+                 k_all = k_raw;
+                 v_all = k_raw;
+                 attn_mask = inp_attn->self_kq_mask_swa;
+-- 
+2.52.0
+
